@@ -4,7 +4,6 @@ import domains.*;
 import repository.*;
 
 import java.sql.Connection;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -21,11 +20,12 @@ public class Menu {
     BankServiceImpl bankServiceImpl = new BankServiceImpl(new BankRepositoryImpl(con));
     CardServiceImpl cardServiceImpl = new CardServiceImpl(new cardRepositoryImpl(con));
     TransactionServiceImpl transactionServiceImpl = new TransactionServiceImpl(new TransactionRepositoryImpl(con));
+
     public void menu(Connection con) {
         this.con = con;
     };
 
-    public void mainMenu(){
+    public void mainMenu() {
         System.out.println("1.register");
         System.out.println("2.login");
         System.out.println("3.exit");
@@ -33,7 +33,7 @@ public class Menu {
         getMainMenuOrder(choice);
     }
 
-    public void getMainMenuOrder(int choice){
+    public void getMainMenuOrder(int choice) {
         switch (choice) {
             case 1:
                 register();
@@ -50,23 +50,23 @@ public class Menu {
 
     private void register() {
         System.out.println("Enter your name: ");
-        String name = sc.nextLine();
+        String name = sc.next();
         System.out.println("Enter your lastName: ");
-        String lastName = sc.nextLine();
+        String lastName = sc.next();
         System.out.println("Enter your age: ");
         int age = sc.nextInt();
         System.out.println("Enter your username: ");
-        String username = sc.nextLine();
+        String username = sc.next();
         System.out.println("Enter your password: ");
-        String password = sc.nextLine();
+        String password = sc.next();
         boolean validateUserPass = userServiceImpl.validateUsernameAndPassword(username, password);
         if (!validateUserPass) {
             User user = new User(name, lastName, age, username, password);
             userServiceImpl.create(user);
             Bank bank = getOrCreateBank();
-            createBankAccount(user,bank);
+            createBankAccount(user, bank);
             mainMenu();
-        }else {
+        } else {
             System.out.println("try with different username and password already exists!");
             getMainMenuOrder(1);
         }
@@ -75,9 +75,9 @@ public class Menu {
 
     private Bank getOrCreateBank() {
         System.out.println("Enter your bank name: ");
-        String name = sc.nextLine();
+        String name = sc.next();
         System.out.println("Enter your branch number: ");
-        String branchNumber = sc.nextLine();
+        String branchNumber = sc.next();
         Bank bank = bankServiceImpl.getBankByNameAndBranchNumber(name, branchNumber);
         if (bank == null) {
             bank = new Bank(name, branchNumber);
@@ -88,13 +88,13 @@ public class Menu {
 
     private void createBankAccount(User user, Bank bank) {
         System.out.println("Enter your bank account number: ");
-        String bankAccountNumber = sc.nextLine();
+        String bankAccountNumber = sc.next();
         System.out.println("Enter your bank account balance: ");
         double bankAccountBalance = sc.nextDouble();
         if (!bankAccountService.existBankAccountByAccountNumber(bankAccountNumber)) {
             BankAccount bankAccount = new BankAccount(bankAccountNumber, bankAccountBalance, user, bank);
             bankAccountService.create(bankAccount);
-        }else {
+        } else {
             System.out.println("try with different bank account number!");
             createBankAccount(user, bank);
         }
@@ -102,14 +102,14 @@ public class Menu {
 
     private void loginTo() {
         System.out.println("Enter your username: ");
-        String username = sc.nextLine();
+        String username = sc.next();
         System.out.println("Enter your password: ");
-        String password = sc.nextLine();
+        String password = sc.next();
         boolean validateUserPass = userServiceImpl.validateUsernameAndPassword(username, password);
         if (validateUserPass) {
             User userByUsername = userServiceImpl.findUserByUsername(username);
             loginMenu(userByUsername);
-        }else {
+        } else {
             System.out.println("Invalid username or password");
             getMainMenuOrder(2);
         }
@@ -176,7 +176,7 @@ public class Menu {
                 payaGroupTransfer(user);
                 break;
             case 4:
-                satnaTransfer(user)
+                satnaTransfer(user);
                 break;
             case 5:
                 Menu.loginMenu = true;
@@ -190,11 +190,11 @@ public class Menu {
         }
     }
 
-    private void payaSingleTransfer(User user) {
+    private void satnaTransfer(User user) {
         System.out.println("Enter your account number: ");
-        String accountNumber = sc.nextLine();
+        String accountNumber = sc.next();
         System.out.println("Enter destination account number: ");
-        String destinationAccountNumber = sc.nextLine();
+        String destinationAccountNumber = sc.next();
         System.out.println("Enter payment amount: ");
         double amount = sc.nextDouble();
         BankAccount senderBankAccountByAccountNumber = bankAccountService.findBankAccountByAccountNumber(accountNumber);
@@ -204,14 +204,84 @@ public class Menu {
                     senderBankAccountByAccountNumber,
                     recipientBankAccountByAccountNumber);
             transactionServiceImpl.create(transaction);
-            if (amount * 0.001 > senderBankAccountByAccountNumber.getBalance()){
+            double amountWithFee = amount * SatnaTransaction.OF_TOTAL;
+            if (amountWithFee > senderBankAccountByAccountNumber.getBalance()) {
+                bankAccountService.updateBankAccountBalance((senderBankAccountByAccountNumber.getBalance() - amountWithFee), senderBankAccountByAccountNumber.getAccountNumber());
+                bankAccountService.updateBankAccountBalance((recipientBankAccountByAccountNumber.getBalance() + amount), senderBankAccountByAccountNumber.getAccountNumber());
+                transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
+                financialTransactionMenu(user);
+            } else {
+                System.out.println("not success");
+                transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
+                financialTransactionMenu(user);
+            }
+        }
+    }
+
+    private void payaGroupTransfer(User user) {
+        System.out.println("Enter your account number: ");
+        String accountNumber = sc.next();
+        System.out.println("Enter destination accounts number: ");
+        int destinationAccountNumbers = sc.nextInt();
+        List<String> accounts = new ArrayList<>(destinationAccountNumbers);
+        for (int i = 0; i < destinationAccountNumbers; i++) {
+            accounts.add(sc.next());
+        }
+        System.out.println("Enter payment amount: ");
+        double amount = sc.nextDouble();
+        double totalPersonOver10 = 0;
+        BankAccount senderBankAccountByAccountNumber = bankAccountService.findBankAccountByAccountNumber(accountNumber);
+        if (destinationAccountNumbers > 10) {
+            totalPersonOver10 = PayaTransaction.ABOVE_10PERSON_PER_PERSON * destinationAccountNumbers;
+        }
+        if (amount + 12000 + totalPersonOver10 > senderBankAccountByAccountNumber.getBalance()) {
+            bankAccountService.updateBankAccountBalance((senderBankAccountByAccountNumber.getBalance() - totalPersonOver10), senderBankAccountByAccountNumber.getAccountNumber());
+            for (int i = 0; i < destinationAccountNumbers; i++) {
+                BankAccount recipientBankAccountByAccountNumber = bankAccountService.findBankAccountByAccountNumber(accounts.get(i));
+                if (senderBankAccountByAccountNumber != null && recipientBankAccountByAccountNumber != null) {
+                    Transaction transaction = new Transaction(amount,
+                            senderBankAccountByAccountNumber,
+                            recipientBankAccountByAccountNumber);
+                    transactionServiceImpl.create(transaction);
+                    bankAccountService.updateBankAccountBalance((recipientBankAccountByAccountNumber.getBalance() + amount), senderBankAccountByAccountNumber.getAccountNumber());
+                    transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
+                }else {
+                    System.out.println("Invalid account number");
+                    financialTransactionMenu(user);
+                }
+            }
+            financialTransactionMenu(user);
+        } else {
+            System.out.println("not enough money");
+            transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
+            financialTransactionMenu(user);
+        }
+    }
+
+    private void payaSingleTransfer(User user) {
+        System.out.println("Enter your account number: ");
+        String accountNumber = sc.next();
+        System.out.println("Enter destination account number: ");
+        String destinationAccountNumber = sc.next();
+        System.out.println("Enter payment amount: ");
+        double amount = sc.nextDouble();
+        BankAccount senderBankAccountByAccountNumber = bankAccountService.findBankAccountByAccountNumber(accountNumber);
+        BankAccount recipientBankAccountByAccountNumber = bankAccountService.findBankAccountByAccountNumber(destinationAccountNumber);
+        if (senderBankAccountByAccountNumber != null && recipientBankAccountByAccountNumber != null) {
+            Transaction transaction = new Transaction(amount,
+                    senderBankAccountByAccountNumber,
+                    recipientBankAccountByAccountNumber);
+            transactionServiceImpl.create(transaction);
+            if (amount * 0.001 > senderBankAccountByAccountNumber.getBalance()) {
                 double amountWithFee = amount * 0.001;
                 bankAccountService.updateBankAccountBalance((senderBankAccountByAccountNumber.getBalance() - amountWithFee), senderBankAccountByAccountNumber.getAccountNumber());
                 bankAccountService.updateBankAccountBalance((recipientBankAccountByAccountNumber.getBalance() + amount), senderBankAccountByAccountNumber.getAccountNumber());
                 transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
-            }else {
+                financialTransactionMenu(user);
+            } else {
                 System.out.println("not success");
                 transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
+                financialTransactionMenu(user);
             }
         }
 
@@ -220,9 +290,9 @@ public class Menu {
     private void cardToCardTransfer(User user) {
 
         System.out.println("Enter your card number: ");
-        String cardNumber = sc.nextLine();
+        String cardNumber = sc.next();
         System.out.println("Enter destination card number: ");
-        String destinationCardNumber = sc.nextLine();
+        String destinationCardNumber = sc.next();
         System.out.println("Enter amount to transfer: ");
         double amount = sc.nextDouble();
 
@@ -236,45 +306,45 @@ public class Menu {
             Transaction transaction = new Transaction(amount, bankAccountBySenderCardNumber, bankAccountByRecieverCardNumber);
             transactionServiceImpl.create(transaction);
 
-            if (amount > 150000000){
+            if (amount > 150000000) {
                 System.out.println("try with different method!");
                 transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
                 financialTransactionMenu(user);
-            }else {
+            } else {
                 if (bankAccountBySenderCardNumber.getBank().getBankName().
                         equals(bankAccountByRecieverCardNumber.getBank().getBankName())) {
-                    if (amount  > bankAccountBySenderCardNumber.getBalance()) {
+                    if (amount > bankAccountBySenderCardNumber.getBalance()) {
                         System.out.println("not enough money in your account!");
                         transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
                         financialTransactionMenu(user);
-                    }else {
-                        bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amount),bankAccountBySenderCardNumber.getAccountNumber());
-                        bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount),bankAccountByRecieverCardNumber.getAccountNumber());
+                    } else {
+                        bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amount), bankAccountBySenderCardNumber.getAccountNumber());
+                        bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount), bankAccountByRecieverCardNumber.getAccountNumber());
                         transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
                     }
-                }else {
-                    if (amount * 1.001 > bankAccountBySenderCardNumber.getBalance()){
+                } else {
+                    if (amount * 1.001 > bankAccountBySenderCardNumber.getBalance()) {
                         System.out.println("not enough money in your account!");
                         transactionServiceImpl.updateStatusEnum(TransactionStatus.FAIL);
                         financialTransactionMenu(user);
-                    }else {
-                        if (amount > 10000000){
-                            double amountWithFee = amount + NormalTransaction.ABOVE10 + (NormalTransaction.ABOVE10PER1 * (amount - 10000000)/1000000);
-                            bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amountWithFee),bankAccountBySenderCardNumber.getAccountNumber());
-                            bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount),bankAccountByRecieverCardNumber.getAccountNumber());
+                    } else {
+                        if (amount > 10000000) {
+                            double amountWithFee = amount + NormalTransaction.ABOVE10 + (NormalTransaction.ABOVE10PER1 * (amount - 10000000) / 1000000);
+                            bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amountWithFee), bankAccountBySenderCardNumber.getAccountNumber());
+                            bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount), bankAccountByRecieverCardNumber.getAccountNumber());
                             transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
                             financialTransactionMenu(user);
-                        }else {
+                        } else {
                             double amountWithFee = amount + NormalTransaction.UNDER10;
-                            bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amountWithFee),bankAccountBySenderCardNumber.getAccountNumber());
-                            bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount),bankAccountByRecieverCardNumber.getAccountNumber());
+                            bankAccountService.updateBankAccountBalance((bankAccountBySenderCardNumber.getBalance() - amountWithFee), bankAccountBySenderCardNumber.getAccountNumber());
+                            bankAccountService.updateBankAccountBalance((bankAccountByRecieverCardNumber.getBalance() + amount), bankAccountByRecieverCardNumber.getAccountNumber());
                             transactionServiceImpl.updateStatusEnum(TransactionStatus.SUCCESS);
                             financialTransactionMenu(user);
                         }
                     }
                 }
             }
-        }else {
+        } else {
             System.out.println("card number is wrong");
             financialTransactionMenu(user);
         }
@@ -330,7 +400,7 @@ public class Menu {
                 if (cardServiceImpl.findById(i).getBankAccount().getUser().equals(user)) {
                     cards.add(cardServiceImpl.findById(i));
                 }
-            }else {
+            } else {
                 break;
             }
         }
@@ -342,14 +412,14 @@ public class Menu {
     private void showAllCardOfSpecificBank(User user) {
         List<Card> cards = new ArrayList<>();
         System.out.println("Enter bank name: ");
-        String name = sc.nextLine();
+        String name = sc.next();
         for (int i = 0; i < 10000; i++) {
             if (cardServiceImpl.findById(i) != null) {
                 if (cardServiceImpl.findById(i).getBankAccount().getBank().getBankName().equals(name) &&
                     cardServiceImpl.findById(i).getBankAccount().getUser().equals(user)) {
                     cards.add(cardServiceImpl.findById(i));
                 }
-            }else {
+            } else {
                 break;
             }
         }
@@ -359,14 +429,19 @@ public class Menu {
 
     private void showCardByCardNumber(User user) {
         System.out.println("Enter your card number: ");
-        String cardNumber = sc.nextLine();
-        if (cardServiceImpl.alreadyExistCardNumber(cardNumber)){
+        String cardNumber = sc.next();
+        if (cardServiceImpl.alreadyExistCardNumber(cardNumber)) {
             System.out.println(cardServiceImpl.findCardByCardNumber(cardNumber));
             cardMenu(user);
         }
     }
 
     private void deleteCardByCardNumber(User user) {
+        System.out.println("Enter your card number: ");
+        String cardNumber = sc.nextLine();
+        if (cardServiceImpl.alreadyExistCardNumber(cardNumber)) {
+            cardServiceImpl.deleteById(cardServiceImpl.findCardByCardNumber(cardNumber).getId());
+        }
     }
 
     private void registerCard(User user) {
@@ -375,15 +450,15 @@ public class Menu {
         System.out.println("Enter your bank account number: ");
         String bankAccountNumber = sc.nextLine();
         if (bankAccountService.existBankAccountByAccountNumber(bankAccountNumber)) {
-            if (cardServiceImpl.findCardByCardNumber(cardNumber) == null){
+            if (cardServiceImpl.findCardByCardNumber(cardNumber) == null) {
                 Card card = new Card(cardNumber, bankAccountService.findBankAccountByAccountNumber(bankAccountNumber));
                 cardServiceImpl.create(card);
                 cardMenu(user);
-            }else {
+            } else {
                 System.out.println("card already exists for this bank account!");
                 cardMenu(user);
             }
-        }else {
+        } else {
             System.out.println("try with different bank account number!");
             cardMenuAction(1, user);
         }

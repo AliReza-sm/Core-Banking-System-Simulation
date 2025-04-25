@@ -17,6 +17,9 @@ public class UserServiceImpl extends BaseServiceImpl<User, Integer, UserReposito
     @Override
     public boolean validateUsernameAndPassword(String username, String password) {
         User userByUsername = findUserByUsername(username);
+        if (userByUsername == null){
+            return false;
+        }
         return userByUsername != null && userByUsername.getPassword().equals(password);
     }
 
